@@ -13,7 +13,7 @@ pub fn main(init: std.process.Init) !void {
         file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
     }
 
-    var input_buffer: [1024]u8 = undefined;
+    var input_buffer: [1024 * 16]u8 = undefined;
 
     var input_reader = blk: {
         if (file) |f| {
@@ -25,18 +25,71 @@ pub fn main(init: std.process.Init) !void {
 
     const input = &input_reader.interface;
 
-    const mul_decimal = @Vector(4, u16){ 100, 10, 1, 0 };
-    const ascii_to_dec = @Vector(4, u16){ 48, 48, 48, 10 };
+    comptime var vec_size = 4;
+
+    if (std.simd.suggestVectorLength(u16)) |new_size| {
+        if (new_size > 4) {
+            vec_size = new_size & 0xFFC;
+        }
+    }
+
+    const mul_decimal_unit = @Vector(4, u16){ 100, 10, 1, 0 };
+    const mul_decimal = std.simd.repeat(vec_size, mul_decimal_unit);
+
+    const ascii_to_dec_unit = @Vector(4, u16){ 48, 48, 48, 10 };
+    const ascii_to_dec = std.simd.repeat(vec_size, ascii_to_dec_unit);
 
     var counts: [1000]u32 = @splat(0);
 
-    while (input.take(4)) |number_in| {
-        if (number_in.len != 4 or number_in[3] != 10) {
+    if (vec_size > 4) {
+        while (input.peek(vec_size)) |number_in| {
+            const number_in_vec = @as(@Vector(vec_size, u16), number_in[0..vec_size].*);
+
+            const lfs_indices = comptime blk: {
+                var indices: [vec_size / 4]u16 = undefined;
+                for (0..vec_size / 4) |i| {
+                    indices[i] = i * 4;
+                }
+                break :blk indices;
+            };
+
+            const lfs = @shuffle(u16, number_in_vec, undefined, lfs_indices);
+
+            if (@reduce(.Or, lfs == @as(@Vector(vec_size / 4, u16), @splat(10)))) {
+                std.debug.print("Error : can only process IDs of length of 3 followed by \\n, lines : \n{s}\n", .{number_in});
+                return error.InvalidInput;
+            }
+
+            const number_dec = (number_in_vec - ascii_to_dec) * mul_decimal;
+
+            const number_dec_deinterlace = std.simd.deinterlace(4, number_dec);
+
+            const numbers = number_dec_deinterlace[0] + number_dec_deinterlace[1] + number_dec_deinterlace[2];
+
+            if (@reduce(.Or, numbers > @as(@Vector(vec_size / 4, u16), @splat(999)))) {
+                std.debug.print("Error : something is not right, probably not only ascii digits in input, number \"{s}\"\n", .{number_in});
+                return error.InvalidInput;
+            }
+
+            inline for (@as([vec_size / 4]u16, numbers)) |number| {
+                counts[number] += 1;
+            }
+
+            input.toss(vec_size);
+        } else |err| {
+            if (err != error.EndOfStream) {
+                return err;
+            }
+        }
+    }
+
+    while (input.peek(4)) |number_in| {
+        if (number_in[3] != 10) {
             std.debug.print("Error : can only process IDs of length of 3 followed by \\n, line : {s}\n", .{number_in});
             return error.InvalidInput;
         }
 
-        const number = @reduce(.Add, (@as(@Vector(4, u16), number_in[0..4].*) - ascii_to_dec) * mul_decimal);
+        const number = @reduce(.Add, (@as(@Vector(4, u16), number_in[0..4].*) - ascii_to_dec_unit) * mul_decimal_unit);
 
         if (number > 999) {
             std.debug.print("Error : something is not right, probably not only ascii digits in input, number \"{s}\"\n", .{number_in});
@@ -44,6 +97,8 @@ pub fn main(init: std.process.Init) !void {
         }
 
         counts[number] += 1;
+
+        input.toss(4);
     } else |err| {
         if (err != error.EndOfStream) {
             return err;
