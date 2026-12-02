@@ -25,33 +25,36 @@ pub fn main(init: std.process.Init) !void {
 
     const input = &input_reader.interface;
 
-    const mul_decimal = @Vector(3, u32){ 100, 10, 1 };
-    const ascii_to_dec = @Vector(3, u32){ 48, 48, 48 };
+    const mul_decimal = @Vector(4, u16){ 100, 10, 1, 0 };
+    const ascii_to_dec = @Vector(4, u16){ 48, 48, 48, 10 };
 
     var counts: [1000]u32 = @splat(0);
 
-    while (try input.takeDelimiter('\n')) |number_in| {
-        if (number_in.len != 3) {
-            std.debug.print("Error : can only process IDs of length of 3", .{});
-            return;
+    while (input.take(4)) |number_in| {
+        if (number_in.len != 4 or number_in[3] != 10) {
+            std.debug.print("Error : can only process IDs of length of 3 followed by \\n, line : {s}\n", .{number_in});
+            return error.InvalidInput;
         }
-        var number_bytes: [3]u8 = @splat(0);
-        for (number_in, 0..) |b, i| {
-            number_bytes[i] = b;
-        }
-        const number = @reduce(.Add, (@as(@Vector(3, u32), number_bytes) - ascii_to_dec) * mul_decimal);
+
+        const number = @reduce(.Add, (@as(@Vector(4, u16), number_in[0..4].*) - ascii_to_dec) * mul_decimal);
+
         if (number > 999) {
-            std.debug.print("Error : something is not right, probably not only ascii digits in input", .{});
-            return;
+            std.debug.print("Error : something is not right, probably not only ascii digits in input, number \"{s}\"\n", .{number_in});
+            return error.InvalidInput;
         }
+
         counts[number] += 1;
+    } else |err| {
+        if (err != error.EndOfStream) {
+            return err;
+        }
     }
 
     var counts_max: [3]u32 = @splat(0);
-    var ids_max: [3]u32 = @splat(0);
+    var ids_max: [3]u16 = @splat(0);
 
     var counts_min: [3]u32 = @splat(@bitCast(@as(i32, -1)));
-    var ids_min: [3]u32 = @splat(0);
+    var ids_min: [3]u16 = @splat(0);
 
     for (counts, 0..) |v, i| {
         if (v == 0) {
@@ -60,38 +63,38 @@ pub fn main(init: std.process.Init) !void {
 
         if (v > counts_max[0]) {
             counts_max[0] = v;
-            ids_max[0] = @as(u32, @truncate(i));
+            ids_max[0] = @as(u16, @truncate(i));
 
             if (v > counts_max[1]) {
                 counts_max[0] = counts_max[1];
                 ids_max[0] = ids_max[1];
                 counts_max[1] = v;
-                ids_max[1] = @as(u32, @truncate(i));
+                ids_max[1] = @as(u16, @truncate(i));
 
                 if (v > counts_max[2]) {
                     counts_max[1] = counts_max[2];
                     ids_max[1] = ids_max[2];
                     counts_max[2] = v;
-                    ids_max[2] = @as(u32, @truncate(i));
+                    ids_max[2] = @as(u16, @truncate(i));
                 }
             }
         }
 
         if (v < counts_min[0]) {
             counts_min[0] = v;
-            ids_min[0] = @as(u32, @truncate(i));
+            ids_min[0] = @as(u16, @truncate(i));
 
             if (v < counts_min[1]) {
                 counts_min[0] = counts_min[1];
                 ids_min[0] = ids_min[1];
                 counts_min[1] = v;
-                ids_min[1] = @as(u32, @truncate(i));
+                ids_min[1] = @as(u16, @truncate(i));
 
                 if (v < counts_min[2]) {
                     counts_min[1] = counts_min[2];
                     ids_min[1] = ids_min[2];
                     counts_min[2] = v;
-                    ids_min[2] = @as(u32, @truncate(i));
+                    ids_min[2] = @as(u16, @truncate(i));
                 }
             }
         }
