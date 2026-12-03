@@ -4,6 +4,27 @@ const std = @import("std");
 //
 // zig run -O ReleaseFast part2.zig < input.txt
 pub fn main(init: std.process.Init) !void {
+    var args_it = init.minimal.args.iterate();
+    _ = args_it.skip();
+
+    var file: ?std.Io.File = null;
+
+    if (args_it.next()) |arg| {
+        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
+    }
+
+    var input_buffer: [1024]u8 = undefined;
+
+    var input_reader = blk: {
+        if (file) |f| {
+            break :blk f.reader(init.io, &input_buffer);
+        } else {
+            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
+        }
+    };
+
+    const input = &input_reader.interface;
+
     const wp_name = [_]u8{ 'r', 'o', 'y', 'g', 'b', 'v' };
 
     const mask = 0b00011100;
@@ -35,27 +56,6 @@ pub fn main(init: std.process.Init) !void {
         }
         break :blk precompute;
     };
-
-    var args_it = init.minimal.args.iterate();
-    _ = args_it.skip();
-
-    var file: ?std.Io.File = null;
-
-    if (args_it.next()) |arg| {
-        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
-    }
-
-    var input_buffer: [1024]u8 = undefined;
-
-    var input_reader = blk: {
-        if (file) |f| {
-            break :blk f.reader(init.io, &input_buffer);
-        } else {
-            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
-        }
-    };
-
-    const input = &input_reader.interface;
 
     var counts: [16]u16 = @splat(0);
 
@@ -100,7 +100,7 @@ pub fn main(init: std.process.Init) !void {
         previous = next;
     }
 
-    var print_buffer: [1024 * 8]u8 = undefined;
+    var print_buffer: [128]u8 = undefined;
 
     try std.Io.File.stdout().writeStreamingAll(init.io, try std.mem.print(&print_buffer, "distance : {d}\n", .{distance}));
 

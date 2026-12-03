@@ -4,6 +4,37 @@ const std = @import("std");
 //
 // zig run -O ReleaseFast part1.zig < input.txt
 pub fn main(init: std.process.Init) !void {
+    var args_it = init.minimal.args.iterate();
+    _ = args_it.skip();
+
+    var file: ?std.Io.File = null;
+
+    if (args_it.next()) |arg| {
+        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
+    }
+
+    var input_buffer: [1024]u8 = undefined;
+
+    var input_reader = blk: {
+        if (file) |f| {
+            break :blk f.reader(init.io, &input_buffer);
+        } else {
+            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
+        }
+    };
+
+    const input = &input_reader.interface;
+
+    comptime var vec_size = 16;
+
+    if (std.simd.suggestVectorLength(u8)) |new_size| {
+        if (new_size > 16) {
+            vec_size = new_size;
+        }
+        vec_size /= 2;
+        vec_size = @min(vec_size, 32); // compiler stuck at 64
+    }
+
     const mask = 0b00011100;
 
     const distances_precomputed: @Vector(64, u8) = comptime blk: {
@@ -36,52 +67,15 @@ pub fn main(init: std.process.Init) !void {
         break :blk precompute;
     };
 
-    var args_it = init.minimal.args.iterate();
-    _ = args_it.skip();
-
-    var file: ?std.Io.File = null;
-
-    if (args_it.next()) |arg| {
-        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
-    }
-
-    var input_buffer: [1024]u8 = undefined;
-
-    var input_reader = blk: {
-        if (file) |f| {
-            break :blk f.reader(init.io, &input_buffer);
-        } else {
-            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
-        }
-    };
-
-    const input = &input_reader.interface;
-
-    comptime var vec_size = 8;
-
-    if (std.simd.suggestVectorLength(u8)) |new_size| {
-        if (new_size > 8) {
-            vec_size = new_size;
-        }
-        vec_size = @min(vec_size, 32); // compiler stuck at 64
-    }
-
     var distance: usize = 0;
     var previous: u8 = ('r' & mask) >> 2;
-
-    const shuffle_shift_mask: @Vector(vec_size, i32) = comptime blk: {
-        var shuffle: [vec_size]i32 = undefined;
-        shuffle[0] = 0;
-        for (0..vec_size - 1) |i| {
-            shuffle[i + 1] = i;
-        }
-        break :blk shuffle;
-    };
 
     while (input.peek(vec_size)) |next_wps| {
         const wps: @Vector(vec_size, u8) = next_wps[0..vec_size].*;
 
-        var starts = (@shuffle(u8, wps, undefined, shuffle_shift_mask) & @as(@Vector(vec_size, u8), @splat(mask))) >> @splat(2);
+        var starts_arr: [vec_size]u8 = undefined;
+        @memcpy(starts_arr[1..vec_size], next_wps[0 .. vec_size - 1]);
+        var starts = (starts_arr & @as(@Vector(vec_size, u8), @splat(mask))) >> @splat(2);
         starts[0] = previous;
 
         const ends = (wps & @as(@Vector(vec_size, u8), @splat(mask))) << @splat(1);
@@ -89,7 +83,8 @@ pub fn main(init: std.process.Init) !void {
         const indices = starts | ends;
 
         inline for (0..vec_size) |i| {
-            distance += distances_precomputed[indices[i]];
+            const indice = indices[i];
+            distance += distances_precomputed[indice];
         }
 
         previous = ends[vec_size - 1] >> 3;
@@ -109,7 +104,7 @@ pub fn main(init: std.process.Init) !void {
         previous = next >> 3;
     }
 
-    var print_buffer: [1024 * 8]u8 = undefined;
+    var print_buffer: [128]u8 = undefined;
 
     try std.Io.File.stdout().writeStreamingAll(init.io, try std.mem.print(&print_buffer, "distance : {d}\n", .{distance}));
 
