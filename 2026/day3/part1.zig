@@ -66,7 +66,6 @@ pub fn main(init: std.process.Init) !void {
             var cursor = trees_in_line;
             while (cursor != 0) {
                 cursor -= 1;
-
                 const friend_tree = trees[cursor];
                 const dist = cell_index - friend_tree;
 
@@ -76,7 +75,7 @@ pub fn main(init: std.process.Init) !void {
                     break;
                 }
 
-                const line_to_check = map[line_to_check_pos];
+                const line_to_check = &map[line_to_check_pos];
 
                 if (line_to_check[friend_tree] == '#' and line_to_check[cell_index] == '#') {
                     squares += 1;
