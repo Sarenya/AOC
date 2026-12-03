@@ -31,8 +31,10 @@ pub fn main(init: std.process.Init) !void {
         if (new_size > 16) {
             vec_size = new_size;
         }
+
+        // compiler stuck with vec_size == 64 in ReleaseFast -mcpu znver5
         vec_size /= 2;
-        vec_size = @min(vec_size, 32); // compiler stuck at 64
+        vec_size = @min(vec_size, 32);
     }
 
     const mask = 0b00011100;
