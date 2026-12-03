@@ -29,6 +29,8 @@ pub fn main(init: std.process.Init) !void {
 
     var map_size: usize = 0;
 
+    var squares: usize = 0;
+
     if (try input.takeDelimiter('\n')) |line| {
         if (line.len > 256) {
             return error.MapTooBig;
@@ -39,19 +41,8 @@ pub fn main(init: std.process.Init) !void {
         return error.BadInput;
     }
 
-    for (1..map_size) |i| {
-        const line = try input.take(map_size + 1);
-        @memcpy(map[i][0 .. line.len - 1], line[0 .. line.len - 1]);
-    }
-
-    var squares: usize = 0;
-
-    for (0..map_size) |line_index| {
-        if (line_index == map_size) {
-            break;
-        }
-
-        const line = map[line_index][0..map_size];
+    for (1..map_size) |line_index| {
+        const line = (try input.take(map_size + 1))[0..map_size];
 
         var trees: [256]u8 = undefined;
         var trees_in_line: u16 = 0;
@@ -66,16 +57,15 @@ pub fn main(init: std.process.Init) !void {
             var cursor = trees_in_line;
             while (cursor != 0) {
                 cursor -= 1;
+
                 const friend_tree = trees[cursor];
                 const dist = cell_index - friend_tree;
 
-                const line_to_check_pos = line_index + dist;
-
-                if (line_to_check_pos >= map_size) {
+                if (dist > line_index) {
                     break;
                 }
 
-                const line_to_check = &map[line_to_check_pos];
+                const line_to_check = &map[line_index - dist];
 
                 if (line_to_check[friend_tree] == '#' and line_to_check[cell_index] == '#') {
                     squares += 1;
@@ -84,6 +74,8 @@ pub fn main(init: std.process.Init) !void {
 
             trees_in_line += 1;
         }
+
+        @memcpy(map[line_index][0..line.len], line);
     }
 
     var print_buffer: [128]u8 = undefined;

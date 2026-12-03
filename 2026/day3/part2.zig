@@ -39,22 +39,13 @@ pub fn main(init: std.process.Init) !void {
         return error.BadInput;
     }
 
-    for (1..map_size) |i| {
-        const line = try input.take(map_size + 1);
-        @memcpy(map[i][0 .. line.len - 1], line[0 .. line.len - 1]);
-    }
-
     var squares: usize = 0;
 
     var trees: [256][256]u8 = undefined;
     var trees_in_lines: [256]u16 = @splat(0);
 
-    for (0..map_size) |line_index| {
-        if (line_index == map_size) {
-            break;
-        }
-
-        const line = map[line_index][0..map_size];
+    for (1..map_size) |line_index| {
+        const line = (try input.take(map_size + 1))[0..map_size];
 
         var trees_line = &trees[line_index];
         var trees_in_line: u16 = 0;
@@ -66,6 +57,7 @@ pub fn main(init: std.process.Init) !void {
 
             trees_line[trees_in_line] = @as(u8, @truncate(cell_index));
 
+            // aligned squares
             var cell_cursor = trees_in_line;
             while (cell_cursor != 0) {
                 cell_cursor -= 1;
@@ -73,19 +65,18 @@ pub fn main(init: std.process.Init) !void {
                 const friend_tree = trees_line[cell_cursor];
                 const dist = cell_index - friend_tree;
 
-                const line_to_check_pos = line_index + dist;
-
-                if (line_to_check_pos >= map_size) {
+                if (dist > line_index) {
                     break;
                 }
 
-                const line_to_check = &map[line_to_check_pos];
+                const line_to_check = &map[line_index - dist];
 
                 if (line_to_check[friend_tree] == '#' and line_to_check[cell_index] == '#') {
                     squares += 1;
                 }
             }
 
+            // rotated squares
             var line_cursor = line_index;
             while (line_cursor != 0) {
                 line_cursor -= 1;
@@ -98,18 +89,18 @@ pub fn main(init: std.process.Init) !void {
 
                     const friend_tree = other_trees_line[cell_cursor];
 
-                    if (friend_tree >= cell_index) {
-                        continue;
-                    }
-
-                    const distY = line_index - line_cursor;
-                    const distX = cell_index - friend_tree;
-
-                    if ((distX + line_index >= map_size) or distY > friend_tree) {
+                    if (friend_tree <= cell_index) {
                         break;
                     }
 
-                    if (map[distX + line_index][cell_index - distY] == '#' and map[line_cursor + distX][friend_tree - distY] == '#') {
+                    const distY = line_index - line_cursor;
+                    const distX = friend_tree - cell_index;
+
+                    if (distX > line_cursor or distX > line_index or distY > cell_index or distY > friend_tree) {
+                        continue;
+                    }
+
+                    if (map[line_index - distX][cell_index - distY] == '#' and map[line_cursor - distX][friend_tree - distY] == '#') {
                         squares += 1;
                     }
                 }
@@ -119,6 +110,8 @@ pub fn main(init: std.process.Init) !void {
         }
 
         trees_in_lines[line_index] = trees_in_line;
+
+        @memcpy(map[line_index][0..line.len], line);
     }
 
     var print_buffer: [128]u8 = undefined;
