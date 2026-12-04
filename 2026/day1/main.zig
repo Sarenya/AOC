@@ -3,28 +3,8 @@ const std = @import("std");
 // zig 0.17.1
 //
 // zig run -O ReleaseFast main.zig < input.txt
-pub fn main(init: std.process.Init) !void {
-    var args_it = init.minimal.args.iterate();
-    _ = args_it.skip();
 
-    var file: ?std.Io.File = null;
-
-    if (args_it.next()) |arg| {
-        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
-    }
-
-    var input_buffer: [1024 * 16]u8 = undefined;
-
-    var input_reader = blk: {
-        if (file) |f| {
-            break :blk f.reader(init.io, &input_buffer);
-        } else {
-            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
-        }
-    };
-
-    const input = &input_reader.interface;
-
+fn go(input: *std.Io.Reader, io: std.Io) !void {
     comptime var vec_size = 4;
 
     if (std.simd.suggestVectorLength(u16)) |new_size| {
@@ -157,9 +137,38 @@ pub fn main(init: std.process.Init) !void {
 
     var print_buffer: [128]u8 = undefined;
 
-    try std.Io.File.stdout().writeStreamingAll(init.io, try std.mem.print(&print_buffer, "3 most multiply = {d}\n", .{@reduce(.Mul, (@as(@Vector(3, u32), ids_max)))}));
+    try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "3 most multiply = {d}\n", .{@reduce(.Mul, (@as(@Vector(3, u32), ids_max)))}));
 
-    try std.Io.File.stdout().writeStreamingAll(init.io, try std.mem.print(&print_buffer, "3 least multiply = {d}\n", .{@reduce(.Mul, (@as(@Vector(3, u32), ids_min)))}));
+    try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "3 least multiply = {d}\n", .{@reduce(.Mul, (@as(@Vector(3, u32), ids_min)))}));
+}
+
+pub fn main(init: std.process.Init) !void {
+    var args_it = init.minimal.args.iterate();
+    _ = args_it.skip();
+
+    var file: ?std.Io.File = null;
+
+    if (args_it.next()) |arg| {
+        file = try std.Io.Dir.cwd().openFile(init.io, arg, .{ .mode = .read_only });
+    }
+
+    var input_buffer: [1024 * 16]u8 = undefined;
+
+    var input_reader = blk: {
+        if (file) |f| {
+            break :blk f.reader(init.io, &input_buffer);
+        } else {
+            break :blk std.Io.File.stdin().reader(init.io, &input_buffer);
+        }
+    };
+
+    const input = &input_reader.interface;
+
+    const before = std.Io.Clock.real.now(init.io);
+
+    try go(input, init.io);
+
+    std.debug.print("time : {d}µs\n", .{before.durationTo(std.Io.Clock.real.now(init.io)).toMicroseconds()});
 
     if (file) |f| {
         f.close(init.io);

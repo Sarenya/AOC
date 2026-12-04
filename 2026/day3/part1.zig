@@ -3,7 +3,8 @@ const std = @import("std");
 // zig 0.17.1
 //
 // zig run -O ReleaseFast part1.zig < input.txt
-fn go(input: *std.Io.Reader, io: std.Io) !void{
+
+fn go(input: *std.Io.Reader, io: std.Io) !void {
     var map: [256]u256 = @splat(0);
 
     var map_size: usize = 0;
@@ -20,7 +21,6 @@ fn go(input: *std.Io.Reader, io: std.Io) !void{
         var line_pre: [256]u8 = @splat(0);
         @memcpy(line_pre[0..line.len], line);
         map[0] = @bitCast(line_pre == @as(@Vector(256, u8), @splat('#')));
-
     } else {
         return error.BadInput;
     }
@@ -52,7 +52,6 @@ fn go(input: *std.Io.Reader, io: std.Io) !void{
 
     try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "squares : {d}\n", .{squares}));
 }
-
 
 pub fn main(init: std.process.Init) !void {
     var args_it = init.minimal.args.iterate();
