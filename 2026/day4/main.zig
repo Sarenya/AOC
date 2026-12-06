@@ -9,8 +9,6 @@ const BUFFER_SIZE = 1024 * 32;
 fn go(input: *std.Io.Reader, io: std.Io) !void {
     var required_instructions: usize = 0;
 
-    var pattern_buffer: [BUFFER_SIZE]u8 = undefined;
-
     while (try input.takeDelimiter('\n')) |corrupted| {
         const first_color_pos = blk: {
             for (0..corrupted.len) |i| {
@@ -22,57 +20,36 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
             continue;
         };
 
-        const corrupted_trimed = corrupted[first_color_pos..];
+        const corrupted_trimed: []const u8 = corrupted[first_color_pos..];
 
-        var pattern: []u8 = pattern_buffer[0..1];
-        pattern[0] = corrupted_trimed[0];
+        var pattern_size: usize = 1;
 
-        if (isCorrect(corrupted_trimed, pattern)) {
-            required_instructions += 1;
-            continue;
+        check_instructions: while (true) : (pattern_size += 1) {
+
+            for (0..pattern_size) |i| {
+                var index_check = i;
+                while (index_check < corrupted_trimed.len) : (index_check += pattern_size) {
+                    if (corrupted_trimed[index_check] != '?') {
+                        const color = corrupted_trimed[index_check];
+
+                        index_check += pattern_size;
+
+                        while (index_check < corrupted_trimed.len) : (index_check += pattern_size) {
+                            if (corrupted_trimed[index_check] != '?' and corrupted_trimed[index_check] != color) {
+                                continue :check_instructions;
+                            }
+                        }
+                    }
+                }
+            }
+            break;
         }
-
-        var number_of_instructions: usize = 0;
-
-        var i: usize = 2;
-        while (number_of_instructions == 0) : (i += 1) {
-            pattern = pattern_buffer[0..i];
-            checks(corrupted_trimed, pattern, i - 1, &number_of_instructions);
-        }
-        required_instructions += number_of_instructions;
+        required_instructions += pattern_size;
     }
 
     var print_buffer: [128]u8 = undefined;
 
     try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "required instructions = {d}\n", .{required_instructions}));
-}
-
-fn checks(corrupted: []const u8, pattern: []u8, index: usize, number_of_instructions: *usize) void {
-    if (index == 0) {
-        if (isCorrect(corrupted, pattern)) {
-            number_of_instructions.* = pattern.len;
-        }
-        return;
-    }
-
-    var index_check = index;
-    while (index_check < corrupted.len) : (index_check += pattern.len) {
-        if (corrupted[index_check] != '?') {
-            const color = corrupted[index_check];
-            pattern[index] = color;
-            index_check += pattern.len;
-            while (index_check < corrupted.len) : (index_check += pattern.len) {
-                if (corrupted[index_check] != '?' and corrupted[index_check] != color) {
-                    return;
-                }
-            }
-            checks(corrupted, pattern, index - 1, number_of_instructions);
-            return;
-        }
-    }
-
-    pattern[index] = 'r';
-    checks(corrupted, pattern, index - 1, number_of_instructions);
 }
 
 fn isCorrect(noalias corrupted: []const u8, noalias pattern: []const u8) bool {
