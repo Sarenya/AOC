@@ -160,17 +160,6 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "sum = {d}\n", .{sum}));
 }
 
-fn isCorrect(noalias corrupted: []const u8, noalias pattern: []const u8) bool {
-    for (0..corrupted.len) |i| {
-        if (corrupted[i] == '?') continue;
-
-        if (corrupted[i] != pattern[i % pattern.len]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 pub fn main(init: std.process.Init) !void {
     var args_it = init.minimal.args.iterate();
     _ = args_it.skip();
