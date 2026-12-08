@@ -25,7 +25,6 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
         var pattern_size: usize = 1;
 
         check_instructions: while (true) : (pattern_size += 1) {
-
             for (0..pattern_size) |i| {
                 var index_check = i;
                 while (index_check < corrupted_trimed.len) : (index_check += pattern_size) {
@@ -50,17 +49,6 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     var print_buffer: [128]u8 = undefined;
 
     try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "required instructions = {d}\n", .{required_instructions}));
-}
-
-fn isCorrect(noalias corrupted: []const u8, noalias pattern: []const u8) bool {
-    for (0..corrupted.len) |i| {
-        if (corrupted[i] == '?') continue;
-
-        if (corrupted[i] != pattern[i % pattern.len]) {
-            return false;
-        }
-    }
-    return true;
 }
 
 pub fn main(init: std.process.Init) !void {
