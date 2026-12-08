@@ -47,7 +47,7 @@ const Button = union(Op) {
         }
     }
 
-    fn press(self: Button, display: []u8) ![]u8 {
+    inline fn press(self: Button, display: []u8) ![]u8 {
         switch (self) {
             .append => {
                 if (display.len == 1 and display[0] == '0') {
@@ -107,8 +107,7 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     var buttons: [64]Button = undefined;
     var nb_buttons: usize = 0;
 
-    var results: [2048]u32 = undefined;
-    var nb_results: usize = 0;
+    var results: [10000]u16 = @splat(0);
 
     while (try input.takeDelimiter(']')) |command| {
         if (command[0] == '\n') {
@@ -125,7 +124,7 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
 
     for (buttons_available) |first| {
         for (buttons_available) |second| {
-            loop: for (buttons_available) |third| {
+            for (buttons_available) |third| {
                 var display: []u8 = display_buffer[0..1];
                 display[0] = '0';
 
@@ -133,26 +132,19 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
                 display = try second.press(display);
                 display = try third.press(display);
 
-                const val = try std.fmt.parseInt(u32, display, 10);
-                if (val == 0) {
+                const val = try std.fmt.parseInt(u16, display, 10);
+                if (results[val] == val) {
                     continue;
                 }
-                for (0..nb_results) |i| {
-                    if (results[i] == val) {
-                        continue :loop;
-                    }
-                }
-
-                results[nb_results] = val;
-                nb_results += 1;
+                results[val] = val;
             }
         }
     }
 
     var sum: usize = 0;
 
-    for (0..nb_results) |i| {
-        sum += results[i];
+    for (results) |r| {
+        sum += r;
     }
 
     var print_buffer: [128]u8 = undefined;

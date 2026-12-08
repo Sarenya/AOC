@@ -7,8 +7,8 @@ const std = @import("std");
 const BUFFER_SIZE = 1024;
 
 const BUTTONS_NUMBER = 16;
-const DEPTH_MAX = 2048 * 16;
-const MEMORY_SIZE_PER_BUTTON = 2048 * 8;
+const DEPTH_MAX = 1024 * 32;
+const MEMORY_SIZE_PER_BUTTON = 10000;
 const DISPLAY_SIZE = 4;
 
 const Op = enum {
@@ -24,20 +24,13 @@ const ButtonWithMemory = struct {
     memory: []u16,
     button: Button,
 
-    fn press(self: *ButtonWithMemory, display: []u8) ![]u8 {
-        const displayed = try std.fmt.parseInt(u16, display, 10);
-        for (self.memory) |n| {
-            if (n == displayed) {
-                return error.AlreadySeen;
-            }
+    inline fn press(self: *const ButtonWithMemory, display: *[]u8) !void {
+        const displayed = try std.fmt.parseInt(u16, display.*, 10);
+        if (self.memory[displayed] == displayed) {
+            return error.AlreadySeen;
         }
-        if (self.memory.len == MEMORY_SIZE_PER_BUTTON) {
-            return error.ButtonOutOfMemory;
-        }
-        const new_mem = self.memory.len;
-        self.memory.len += 1;
-        self.memory[new_mem] = displayed;
-        return self.button.press(display);
+        self.memory[displayed] = displayed;
+        try self.button.press(display);
     }
 };
 
@@ -71,87 +64,84 @@ const Button = union(Op) {
         }
     }
 
-    fn press(self: Button, display: []u8) ![]u8 {
-        switch (self) {
-            .append => {
-                if (display.len == 1 and display[0] == '0') {
-                    display[0] = self.append;
-                    return display;
-                }
-                var new_display = display;
-                if (display.len == 4) {
-                    new_display.len = 0;
-                    return new_display;
-                }
-                new_display.len += 1;
-                new_display[display.len] = self.append;
-                return new_display;
-            },
-            .mul => {
-                const displayed = try std.fmt.parseInt(u32, display, 10);
-                const new_value = displayed * self.mul;
-                var new_display = display;
-                if (new_value > 9999) {
-                    new_display.len = 0;
-                    return new_display;
-                }
-                new_display.len = DISPLAY_SIZE;
-                new_display = try std.mem.print(new_display, "{d}", .{new_value});
-                return new_display;
-            },
-            .div => {
-                const displayed = try std.fmt.parseInt(u32, display, 10);
-                const new_value = displayed / self.div;
-                var new_display = display;
-                if (new_value == 0) {
-                    new_display.len = 0;
-                    return new_display;
-                }
-                new_display.len = DISPLAY_SIZE;
-                new_display = try std.mem.print(new_display, "{d}", .{new_value});
-                return new_display;
-            },
-            .replace => {
-                var changed = false;
-                for (0..display.len) |i| {
-                    if (display[i] == self.replace[0]) {
-                        display[i] = self.replace[1];
-                        changed = true;
+    inline fn press(self: Button, display_in: *[]u8) !void {
+        var display = display_in.*;
+        blk: {
+            switch (self) {
+                .append => {
+                    if (display.len == 1 and display[0] == '0') {
+                        display[0] = self.append;
+                        break :blk;
                     }
-                }
-                if (changed) {
-                    return display;
-                } else {
-                    var new_display = display;
-                    new_display.len = 0;
-                    return new_display;
-                }
-            },
-            .octal => {
-                const displayed = try std.fmt.parseInt(u32, display, 10);
-                var new_display = display;
-                new_display.len = DISPLAY_SIZE;
-                new_display = std.mem.print(new_display, "{o}", .{displayed}) catch {
-                    new_display.len = 0;
-                    return new_display;
-                };
-                return new_display;
-            },
-            .remove => {
-                if (display.len == 1) {
-                    if (display[0] == '0') {
-                        var new_display = display;
-                        new_display.len = 0;
-                        return new_display;
+                    if (display.len == 4) {
+                        display.len = 0;
+                        break :blk;
                     }
-                    display[0] = '0';
-                    return display;
-                }
-                var new_display = display;
-                new_display.len -= 1;
-                return new_display;
-            },
+                    const pos = display.len;
+                    display.len += 1;
+                    display[pos] = self.append;
+                },
+                .mul => {
+                    const displayed = try std.fmt.parseInt(u32, display, 10);
+                    const new_value = displayed * self.mul;
+                    if (new_value > 9999) {
+                        display.len = 0;
+                        break :blk;
+                    }
+                    display.len = DISPLAY_SIZE;
+                    display = try std.mem.print(display, "{d}", .{new_value});
+                    break :blk;
+                },
+                .div => {
+                    const displayed = try std.fmt.parseInt(u16, display, 10);
+                    const new_value = displayed / self.div;
+                    if (new_value == 0) {
+                        display.len = 0;
+                        break :blk;
+                    }
+                    display.len = DISPLAY_SIZE;
+                    display = try std.mem.print(display, "{d}", .{new_value});
+                    break :blk;
+                },
+                .replace => {
+                    var changed = false;
+                    for (0..display.len) |i| {
+                        if (display[i] == self.replace[0]) {
+                            display[i] = self.replace[1];
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        break :blk;
+                    } else {
+                        display.len = 0;
+                        break :blk;
+                    }
+                },
+                .octal => {
+                    const displayed = try std.fmt.parseInt(u32, display, 10);
+                    display.len = DISPLAY_SIZE;
+                    display = std.mem.print(display, "{o}", .{displayed}) catch {
+                        display.len = 0;
+                        break :blk;
+                    };
+                    break :blk;
+                },
+                .remove => {
+                    if (display.len == 1) {
+                        if (display[0] == '0') {
+                            display.len = 0;
+                            break :blk;
+                        }
+                        display[0] = '0';
+                        break :blk;
+                    }
+                    display.len -= 1;
+                    break :blk;
+                },
+            }
         }
+        display_in.* = display;
     }
 };
 
@@ -161,8 +151,7 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     var starting_buttons: [BUTTONS_NUMBER]Button = undefined;
     var nb_starting_buttons: usize = 0;
 
-    var results_buffer: [1024 * 32]u16 = undefined;
-    var results: []u16 = results_buffer[0..0];
+    var results: [10000]u16 = @splat(0);
 
     while (try input.takeDelimiter(']')) |command| {
         if (command[0] == '\n') {
@@ -190,9 +179,9 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
 
     const buttons_available: []const Button = buttons[0..nb_buttons];
     var buttons_with_memory: [BUTTONS_NUMBER]ButtonWithMemory = undefined;
-    var memory_buffer: [BUTTONS_NUMBER * MEMORY_SIZE_PER_BUTTON]u16 = undefined;
+    var memory_buffer: [BUTTONS_NUMBER * MEMORY_SIZE_PER_BUTTON]u16 = @splat(0);
     for (buttons_available, 0..) |b, i| {
-        buttons_with_memory[i] = .{ .memory = memory_buffer[i * MEMORY_SIZE_PER_BUTTON .. (i + 1) * MEMORY_SIZE_PER_BUTTON][0..0], .button = b };
+        buttons_with_memory[i] = .{ .memory = memory_buffer[i * MEMORY_SIZE_PER_BUTTON .. (i + 1) * MEMORY_SIZE_PER_BUTTON], .button = b };
     }
     const buttons_start: []const Button = starting_buttons[0..nb_starting_buttons];
     var depth: [DEPTH_MAX]u8 = @splat(0);
@@ -200,8 +189,10 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     var display_buffer: [DISPLAY_SIZE * DEPTH_MAX]u8 = @splat('0');
 
     for (buttons_start) |first| {
-        const d = try first.press(display_buffer[0..1]);
-        results = try addNewResult(results, d);
+        var d: []u8 = display_buffer[0..1];
+
+        try first.press(&d);
+        try addNewResult(&results, d);
 
         display_size[0] = @as(u8, @truncate(d.len));
         var depth_index: usize = 1;
@@ -220,7 +211,7 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
             var display: []u8 = display_buffer[depth_index * 4 ..][0..display_size[depth_index - 1]];
             @memcpy(display, previous_display);
 
-            display = button.press(display) catch |err| {
+            button.press(&display) catch |err| {
                 if (err == error.AlreadySeen) {
                     depth[depth_index] += 1;
                     continue;
@@ -231,10 +222,9 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
 
             depth[depth_index] += 1;
 
-            results = try addNewResult(results, previous_display);
+            try addNewResult(&results, previous_display);
 
             if (display.len != 0) {
-                //std.debug.print("{s}\n", .{previous_display[0..display_size[depth_index-1]]});
                 depth_index += 1;
             }
         }
@@ -251,20 +241,9 @@ fn go(input: *std.Io.Reader, io: std.Io) !void {
     try std.Io.File.stdout().writeStreamingAll(io, try std.mem.print(&print_buffer, "sum = {d}\n", .{sum}));
 }
 
-fn addNewResult(results: []u16, display: []const u8) ![]u16 {
+fn addNewResult(results: *[10000]u16, display: []const u8) !void {
     const val = try std.fmt.parseInt(u16, display, 10);
-    if (val == 0) {
-        return results;
-    }
-    for (results) |r| {
-        if (r == val) {
-            return results;
-        }
-    }
-    var new_results = results;
-    new_results.len += 1;
-    new_results[results.len] = val;
-    return new_results;
+    results[val] = val;
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -293,7 +272,7 @@ pub fn main(init: std.process.Init) !void {
 
     try go(input, init.io);
 
-    std.debug.print("time : {d}ms\n", .{before.durationTo(std.Io.Clock.real.now(init.io)).toMilliseconds()});
+    std.debug.print("time : {d}µs\n", .{before.durationTo(std.Io.Clock.real.now(init.io)).toMicroseconds()});
 
     if (file) |f| {
         f.close(init.io);
